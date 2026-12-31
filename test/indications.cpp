@@ -3,11 +3,22 @@
 #include <assert.h>
 
 int main() {
+  assert(isOffCommand("", 0));
+  assert(isOffCommand("Apagado ", 8));
+  assert(isOffCommand("Apagada\0", 8));
+  assert(isOffCommand(" \0", 2));
+  assert(!isOffCommand("FF11B", 5) && decodeIndication("FF11B", 5) == ' ');
+  assert(!isOffCommand("200", 3));
   for (unsigned id = 0; id < 16; ++id) {
     assert(panelAddress(!(id & 1), !(id & 2), !(id & 4), !(id & 8)) == 0x100 + id);
   }
   assert(decodeIndication("a", 1) == 'A');
-  assert(decodeIndication("R", 1) == 'R');
+  const auto up = decodeIndication("R", 1);
+  assert(up == '!' && decodeIndication("r       ", 8) == up);
+  assert(up != decodeIndication("R5", 2) && up != decodeIndication("R50", 3));
+  for (int y = 0; y < 8; ++y)
+    for (int x = 0; x < 8; ++x)
+      assert(panelDisplayPixel(up, x, y) == bool(ARROW_UP_FONT[y] & (0x80 >> x)));
   assert(decodeIndication("7       ", 8) == '7');
   assert(decodeIndication("60", 2) == PANEL_NUMBER_BASE + 60);
   assert(decodeIndication("199", 3) == PANEL_NUMBER_BASE + 199);
@@ -28,6 +39,22 @@ int main() {
       assert(panelDisplayPixel(cross, x, y) == (x == y || x + y == 7));
     }
   }
+  for (const char *dir = "IDR"; *dir; ++dir) {
+    for (char digit = '1'; digit <= '9'; ++digit) {
+      const char command[] = {*dir, digit, '0'};
+      const auto single = decodeIndication(command, 2);
+      const auto tens = decodeIndication(command, 3);
+      assert(single != ' ' && single != tens && tens != ' ');
+      for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) {
+          const bool expected = y < 3 ? panelDisplayPixel(tens, x, y)
+              : x >= 2 && x < 5 && (PANEL_SMALL_DIGITS[digit - '0'][y - 3] & (4 >> (x - 2)));
+          assert(panelDisplayPixel(single, x, y) == expected);
+        }
+    }
+  }
+  assert(decodeIndication("D5", 2) == decodeIndication("D5      ", 8));
+  assert(decodeIndication("D55", 3) == ' ');
   assert(decodeIndication("I30", 3) == 'd');
   assert(decodeIndication("Apagado", 7) == ' ');
   assert(decodeIndication("", 0) == ' ');

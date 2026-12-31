@@ -2,13 +2,18 @@
 #include "panel_font.h"
 #include <string.h>
 
+inline bool isOffCommand(const char *data, unsigned length) {
+  while (length && (data[length - 1] == 0 || data[length - 1] == ' ')) --length;
+  return !length || (length == 7 && (!memcmp(data, "Apagado", 7) ||
+                                    !memcmp(data, "Apagada", 7)));
+}
+
 inline uint16_t decodeIndication(const char *data, unsigned length) {
   while (length && (data[length - 1] == 0 || data[length - 1] == ' ')) --length;
-  if (!length || (length == 7 && (!memcmp(data, "Apagado", 7) ||
-                                  !memcmp(data, "Apagada", 7)))) return ' ';
   if (length == 1) {
     char c = data[0];
     if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    if (c == 'R') return directionalSpeedGlyph(&c, 1);
     return panelGlyphIndex(c) >= 0 ? c : ' ';
   }
   if (length <= 3 && data[0] >= '1' && data[0] <= '9') {

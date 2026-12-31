@@ -108,7 +108,8 @@ inline bool panelSymbolPixel(char c, uint8_t x, uint8_t y) {
 // Indicadora de velocidad con flecha, representación reducida 8x8.
 // a..j: izquierda; k..t: derecha; u..~: recto (0..90 km/h).
 // El enclavamiento publica D/I con velocidad, un número para recta o R sin cifra.
-inline char directionalSpeedGlyph(const char *value, unsigned int length) {
+constexpr uint16_t SINGLE_ARROW_BASE = 128;
+inline uint16_t directionalSpeedGlyph(const char *value, unsigned int length) {
   if (!length) return ' ';
   char firstGlyph = 'u';
 
@@ -125,7 +126,9 @@ inline char directionalSpeedGlyph(const char *value, unsigned int length) {
 
   if (length != 2 && length != 3) return ' ';
   if (value[1] < '0' || value[1] > '9') return ' ';
-  if (length == 3 ? value[2] != '0' : value[1] != '0') return ' ';
+  if (length == 3 && value[2] != '0') return ' ';
+  if (length == 2 && value[1] != '0')
+    return SINGLE_ARROW_BASE + (firstGlyph - 'a') + (value[1] - '0');
 
   return firstGlyph + (value[1] - '0');
 }
@@ -192,6 +195,11 @@ constexpr uint8_t PANEL_TALL_DIGITS[10][8] = {
 };
 
 inline bool panelDisplayPixel(uint16_t glyph, uint8_t x, uint8_t y) {
+  if (glyph >= SINGLE_ARROW_BASE && glyph < SINGLE_ARROW_BASE + 30) {
+    const unsigned index = glyph - SINGLE_ARROW_BASE;
+    if (y < 3) return speedArrowPixel('a' + index, x, y);
+    return y < 8 && x >= 2 && x < 5 && (PANEL_SMALL_DIGITS[index % 10][y - 3] & (4 >> (x - 2)));
+  }
   if (glyph < PANEL_NUMBER_BASE) return panelSymbolPixel(glyph, x, y);
   if (x >= 8 || y >= 8) return false;
 

@@ -46,7 +46,15 @@ CAN clásico a 500 kbit/s. Cada trama de datos con el ID estándar seleccionado 
 
 Admite letras sin distinguir mayúsculas, números de 0 a 199 sin ceros iniciales, direcciones I/D/R seguidas de una cifra de 0 a 9 o una decena de 10 a 90 y códigos FF10A, FF10B (intermitente) y FF11A. Una R o r sola muestra una flecha hacia arriba sin cifra.
 
-Arranca apagado. Una trama vacía o desconocida del ID configurado borra la pantalla. Si cesan las tramas, conserva la última indicación hasta reiniciar.
+Arranca apagado. Una trama vacía o desconocida del ID configurado borra la pantalla. Si falla la comunicación, la indicación se borra y hace falta una nueva orden para volver a encenderla.
+
+## Supervisión del bus
+
+Actualiza primero ETHtoCAN y después los paneles. El emisor envía cada segundo una trama de datos estándar con ID 0x110 y dos bytes ASCII `HB` (48 42 en hexadecimal). Reserva esa dirección para el emisor. El latido continúa si se pierde MQTT, pues solo supervisa el enlace CAN.
+
+El panel se apaga al pasar 3000 ms sin un latido válido ni datos para su ID. Cambia `canTimeoutMs` en `include/config.h` para ajustar el plazo. Con emisores antiguos sin latido usa 0 para deshabilitar el temporizador. Los estados de error pasivo y bus off del controlador apagan la pantalla incluso con el temporizador deshabilitado. En bus off se solicita recuperación automática.
+
+Para comprobarlo, manda una A al panel y espera cinco segundos con el emisor activo. Debe seguir visible. Apaga el emisor y comprueba que la matriz queda en blanco unos tres segundos después del último mensaje. Al volver los latidos debe seguir apagada hasta que reciba una orden para su ID.
 
 ## Señales de paso a nivel (PN)
 

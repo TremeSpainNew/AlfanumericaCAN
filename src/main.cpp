@@ -6,6 +6,7 @@
 #include <driver/gpio.h>
 #include <freertos/queue.h>
 #include "config.h"
+#include "can_watchdog.h"
 #include "indication.h"
 #include "panel_address.h"
 
@@ -42,6 +43,7 @@ QueueHandle_t txResults;
 twai_node_handle_t node = nullptr;
 struct Diagnostics {
   uint32_t total, matched, lastId;
+  uint32_t heartbeats;
   bool extended, remote;
 };
 Diagnostics stats{};
@@ -97,7 +99,7 @@ void reportBus() {
     Serial.printf("nivelRX=%d flancosRX=%d ", gpio_get_level(Pins::canRx), edges);
     pcnt_unit_clear_count(rxCounter);
   }
-  Serial.printf("errores=%u REC=%u TEC=%u\n", unsigned(record.bus_err_num),
+  Serial.printf("latidos=%u errores=%u REC=%u TEC=%u\n", unsigned(snapshot.heartbeats), unsigned(record.bus_err_num),
                 unsigned(status.rx_error_count), unsigned(status.tx_error_count));
 }
 
@@ -112,6 +114,9 @@ bool IRAM_ATTR receiveFrame(twai_node_handle_t node, const twai_rx_done_event_da
   portENTER_CRITICAL_ISR(&statsLock);
   ++stats.total;
   if (matches) ++stats.matched;
+  if (!frame.header.ide && !frame.header.rtr && frame.header.id == canHeartbeatId &&
+      frame.header.dlc == 2 && message.data[0] == 'H' && message.data[1] == 'B')
+    ++stats.heartbeats;
   stats.lastId = frame.header.id;
   stats.extended = frame.header.ide;
   stats.remote = frame.header.rtr;
@@ -262,12 +267,36 @@ void loop() {
     reportBus();
     return;
   }
+  static CanWatchdog watchdog;
+  static uint32_t previousBeats = 0;
+  static bool recovering = false;
   Message message;
   const bool received = xQueueReceive(messages, &message, pdMS_TO_TICKS(20)) == pdTRUE;
-  if (received) {
+  portENTER_CRITICAL(&statsLock);
+  const uint32_t beats = stats.heartbeats;
+  portEXIT_CRITICAL(&statsLock);
+  twai_node_status_t status{};
+  twai_node_record_t record{};
+  const bool readable = twai_node_get_info(node, &status, &record) == ESP_OK;
+  const bool fault = !readable || status.state == TWAI_ERROR_PASSIVE ||
+                     status.state == TWAI_ERROR_BUS_OFF;
+  const uint32_t now = millis();
+  if (!fault && (received || beats != previousBeats)) watchdog.received(now);
+  previousBeats = beats;
+  const bool lost = watchdog.lost(now, canTimeoutMs, fault);
+  if (lost) {
+    indication = ' ';
+  } else if (received && !fault) {
     indication = decodeIndication(reinterpret_cast<const char *>(message.data), message.length);
   }
   refresh();
-  if (received) logReception(message);
+  if (lost) Serial.println(fault ? "[CAN] Fallo del controlador. Panel apagado"
+                                 : "[CAN] Sin comunicacion. Panel apagado");
+  if (readable && status.state == TWAI_ERROR_BUS_OFF) {
+    if (!recovering) recovering = twai_node_recover(node) == ESP_OK;
+  } else if (readable) {
+    recovering = false;
+  }
+  if (received && !fault) logReception(message);
   reportBus();
 }

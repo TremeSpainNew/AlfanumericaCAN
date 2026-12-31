@@ -1,8 +1,23 @@
 #include "panel_address.h"
+#include "can_watchdog.h"
 #include "indication.h"
 #include <assert.h>
 
 int main() {
+  CanWatchdog watchdog;
+  assert(!watchdog.lost(5000, 3000, false));
+  watchdog.received(5000);
+  assert(!watchdog.lost(7999, 3000, false));
+  watchdog.received(7999);
+  assert(!watchdog.lost(8000, 3000, false));
+  assert(watchdog.lost(10999, 3000, false));
+  assert(!watchdog.lost(11000, 3000, false));
+  watchdog.received(11001);
+  assert(!watchdog.lost(21001, 0, false));
+  assert(watchdog.lost(21002, 0, true));
+  watchdog.received(UINT32_MAX - 999);
+  assert(!watchdog.lost(1999, 3000, false));
+  assert(watchdog.lost(2000, 3000, false));
   assert(isOffCommand("", 0));
   assert(isOffCommand("Apagado ", 8));
   assert(isOffCommand("Apagada\0", 8));
